@@ -97,3 +97,10 @@ BACKEND_URL=http://localhost:8000 streamlit run app.py
 - Document chunks and embeddings are held in Streamlit session memory only.
 - The application currently supports one PDF at a time and does not retain chat history.
 - Retrieved chunks do not yet include page-level citations.
+
+## Future Improvements
+
+- Add page-level citations for retrieved PDF passages.
+- Support multiple documents.
+- Add persistent chat history.
+- Use a vector database such as FAISS or Chroma for larger document collections.
