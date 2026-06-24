@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.pyc
+
+# Virtual environments
+.venv/
+venv/
+
+# Personal test scripts
+test_api.py
+
+# macOS
+.DS_Store
