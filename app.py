@@ -73,11 +73,27 @@ def show_ollama_error(error):
 
 st.title("Local Language Model")
 
-selected_language = st.selectbox("Response language", list(LANGUAGE_OPTIONS))
-selected_model_label = st.selectbox("Model", list(MODEL_OPTIONS))
-selected_model = MODEL_OPTIONS[selected_model_label]
+model_column, language_column = st.columns([2, 1])
 
-if st.button("Load selected model"):
+with model_column:
+    selected_model_label = st.selectbox("Model", list(MODEL_OPTIONS))
+    selected_model = MODEL_OPTIONS[selected_model_label]
+
+    load_button_column, model_status_column = st.columns([1, 2])
+
+    with load_button_column:
+        load_model_clicked = st.button("Load model")
+
+    with model_status_column:
+        model_status = st.empty()
+
+with language_column:
+    selected_language = st.selectbox(
+        "Response language",
+        list(LANGUAGE_OPTIONS),
+    )
+
+if load_model_clicked:
     try:
         with st.spinner(f"Loading {selected_model}..."):
             response = requests.post(
@@ -86,7 +102,7 @@ if st.button("Load selected model"):
                 timeout=300,
             )
             response.raise_for_status()
-        st.success(f"Model {selected_model} loaded.")
+        model_status.success(f"Model {selected_model} loaded.")
     except requests.RequestException as error:
         show_ollama_error(error)
 
@@ -94,7 +110,10 @@ uploaded_file = st.file_uploader("Upload a PDF", type=["pdf"])
 pdf_text = ""
 
 if uploaded_file is not None:
+    #Retrieving the complete uploaded PDF file as raw bytes
     pdf_bytes = uploaded_file.getvalue()
+    
+    #Turning the whole PDF into a fixed-length identifier using sha256, creating a unique fingerprint of the bytes that lets the app check whether this exact PDF was already indexed using st.session_state to check per-browser-session memory (see below)
     file_signature = hashlib.sha256(pdf_bytes).hexdigest()
 
     try:
@@ -103,6 +122,8 @@ if uploaded_file is not None:
             st.error("This PDF is encrypted. Upload an unencrypted PDF to index it.")
         else:
             pages = [page.extract_text() for page in reader.pages]
+            
+            #Combining text from pages after deleting empty pages and separated by \n\n
             pdf_text = "\n\n".join(text for text in pages if text)
 
             if not pdf_text.strip():
@@ -113,6 +134,8 @@ if uploaded_file is not None:
                     with st.spinner("Creating document embeddings..."):
                         pdf_chunks = chunk_text(pdf_text)
                         chunk_embeddings = [get_embedding(chunk) for chunk in pdf_chunks]
+                    
+                    #Adding key session constants into per-browser-memory
                     st.session_state.update(
                         file_signature=file_signature,
                         pdf_chunks=pdf_chunks,
@@ -140,7 +163,8 @@ if st.button("Send"):
                         timeout=300,
                     )
                     response.raise_for_status()
-                st.success(f"Model {selected_model} loaded.")
+                
+                model_status.success(f"Model {selected_model} loaded.")
             except requests.RequestException as error:
                 show_ollama_error(error)
                 st.stop()
@@ -157,7 +181,7 @@ if st.button("Send"):
                 best_score = sorted_chunks[0][0]
                 top_chunks = [chunk for _, chunk in sorted_chunks[:4]]
                 st.caption(f"Best retrieval score: {best_score:.2f}")
-                st.caption(f"Top chunk scores: {[round(score, 2) for score, _ in sorted_chunks[:4]]}")
+                st.caption(f"Top chunk scores: {[round(score, 2) for score, _ in sorted_chunks[:5]]}")
 
                 if best_score < 0.45:
                     st.warning(
@@ -169,7 +193,7 @@ if st.button("Send"):
                 full_prompt = (
                     "Use the following retrieved excerpts from the PDF as context. "
                     "If the answer is not supported by the excerpts, say so. At the end of your "
-                    "answer, include a High or Medium confidence label only when the excerpts "
+                    "answer, include a RAG Confidence: High or Medium label only when the excerpts "
                     "support the answer.\n\n"
                     f"Retrieved excerpts:\n\n{retrieved_context}\n\n"
                     f"User request:\n{prompt}"
@@ -184,7 +208,7 @@ if st.button("Send"):
                 )
                 response.raise_for_status()
 
-            data = response.json()
+            data = response.json() #Retrieving model output dictionary
             st.subheader("Response")
             st.write(data.get("response", "No response"))
             if "response_time_secs" in data:

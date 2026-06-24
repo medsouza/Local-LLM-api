@@ -58,11 +58,14 @@ def generate_text(prompt: Prompt):
             output += chunk.get("response", "")
             if chunk.get("done"):
                 break
-
-        return {
+        
+        ollama_response = {
             "response": output.strip() or "(Empty response from model)",
             "response_time_secs": round(time.time() - start, 2),
         }
+
+        return ollama_response
+    
     except requests.ConnectionError as error:
         raise HTTPException(
             status_code=503,
